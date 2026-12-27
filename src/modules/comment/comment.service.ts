@@ -39,8 +39,8 @@ const getCommentByAuthorId = async (authorId: string) => {
 const getCommentByPostId = async (postId: string) => {
     const comment = await prisma.comment.findMany({
         where: {
-            id: postId
-        },
+            postId
+},
         
     })
     return comment
