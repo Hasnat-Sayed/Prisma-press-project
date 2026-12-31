@@ -12,8 +12,9 @@ user profiles, posts, comments, admin reporting and a **Stripe-powered premium s
 ![License](https://img.shields.io/badge/license-ISC-blue)
 ![Deployed on Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000000?logo=vercel&logoColor=white)
 
-🌐 **Live API:** [https://prisma-press-project.vercel.app](https://prisma-press-project.vercel.app)
-💻 **Frontend:** [threadline-client](https://github.com/Hasnat-Sayed/threadline-client) (Next.js)
+🌐 **Live API:** [https://prisma-press-project.vercel.app](https://prisma-press-project.vercel.app)  
+🖥 **Live site:** [threadline-neon.vercel.app](https://threadline-neon.vercel.app)  
+💻 **Frontend code:** [threadline-client](https://github.com/Hasnat-Sayed/threadline-client) (Next.js)
 
 > The live API keeps its original address because the frontend and the Stripe webhook use it.
 
