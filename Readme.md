@@ -1,8 +1,8 @@
-# 📰 Prisma Press
+# 📰 Threadline Server
 
-A modular blog backend built with **Express 5**, **TypeScript**, **Prisma 7** and **PostgreSQL**.
-It provides authentication, user profiles, blog posts, comments, admin reporting and a
-**Stripe-powered premium subscription** for paid content.
+The REST API behind **Threadline**, a news site where anyone can read and every member can publish.
+Built with **Express 5**, **TypeScript**, **Prisma 7** and **PostgreSQL**, it handles authentication,
+user profiles, posts, comments, admin reporting and a **Stripe-powered premium subscription**.
 
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
@@ -13,6 +13,9 @@ It provides authentication, user profiles, blog posts, comments, admin reporting
 ![Deployed on Vercel](https://img.shields.io/badge/deployed%20on-Vercel-000000?logo=vercel&logoColor=white)
 
 🌐 **Live API:** [https://prisma-press-project.vercel.app](https://prisma-press-project.vercel.app)
+💻 **Frontend:** [threadline-client](https://github.com/Hasnat-Sayed/threadline-client) (Next.js)
+
+> The live API keeps its original address because the frontend and the Stripe webhook use it.
 
 ---
 
@@ -28,6 +31,7 @@ It provides authentication, user profiles, blog posts, comments, admin reporting
 - [API Reference](#-api-reference)
 - [Data Model](#-data-model)
 - [Premium Subscriptions (Stripe)](#-premium-subscriptions-stripe)
+- [Deployment (Vercel)](#-deployment-vercel)
 - [Error Handling](#-error-handling)
 - [Known Limitations & Roadmap](#-known-limitations--roadmap)
 - [Documentation](#-documentation)
@@ -63,14 +67,16 @@ It provides authentication, user profiles, blog posts, comments, admin reporting
 | Auth | `jsonwebtoken` + `bcryptjs` |
 | Payments | Stripe (Checkout + Webhooks) |
 | Middleware | `cors`, `cookie-parser`, JSON / URL-encoded body parsers |
-| Dev tooling | `tsx` (watch mode), `tsc` (build) |
+| Dev tooling | `tsx` (watch mode), `tsup` (build) |
+| Hosting | Vercel |
 
 ---
 
 ## 🗂 Project Structure
 
 ```
-prisma-press-project/
+threadline-server/
+├── docs/                       # Requirements PDF and Postman collection
 ├── prisma/
 │   ├── schema/                 # Multi-file Prisma schema
 │   │   ├── schema.prisma       # generator + datasource
@@ -98,7 +104,9 @@ prisma-press-project/
 │   └── utils/                  # catchAsync, jwt helpers, sendResponse
 ├── .env.example
 ├── package.json
-└── tsconfig.json
+├── tsconfig.json
+├── tsup.config.ts              # Bundles src/server.ts into dist/server.js
+└── vercel.json                 # Tells Vercel to run dist/server.js
 ```
 
 Each module follows the same pattern: **route → controller → service** (plus an interface file for types).
@@ -117,8 +125,8 @@ Each module follows the same pattern: **route → controller → service** (plus
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Hasnat-Sayed/Prisma-press-project.git
-cd Prisma-press-project
+git clone https://github.com/Hasnat-Sayed/threadline-server.git
+cd threadline-server
 ```
 
 ### 2. Install dependencies
@@ -131,11 +139,8 @@ pnpm install
 
 ### 3. Configure environment variables
 
-```bash
-cp .env.example .env
-```
-
-Then open `.env` and fill in the values described in [Environment Variables](#-environment-variables).
+Create a file named `.env` in the project root. Copy the full example from
+[Environment Variables](#-environment-variables) and fill in your own values.
 
 ### 4. Set up the database
 
@@ -191,7 +196,7 @@ Open `http://localhost:<PORT>/` — you should see `Hello, World!`.
 Example `.env`:
 
 ```env
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/prisma_press"
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/threadline"
 PORT=5000
 APP_URL="http://localhost:3000"
 
@@ -206,7 +211,7 @@ STRIPE_PRODUCT_PRICE_ID="price_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
 ```
 
-
+> `APP_URL` must be the exact address of the frontend, without a `/` at the end.
 
 ---
 
@@ -215,7 +220,7 @@ STRIPE_WEBHOOK_SECRET="whsec_..."
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the server with `tsx watch` (auto-reload) |
-| `npm run build` | Compiles TypeScript with `tsc` into `dist/` |
+| `npm run build` | Bundles the server with `tsup` into `dist/server.js` |
 | `npm start` | Runs the compiled server (`node dist/server.js`) |
 | `npm run stripe:webhook` | Forwards Stripe events to `localhost:5000/api/subscription/webhook` (requires Stripe CLI) |
 
@@ -256,7 +261,7 @@ Content-Type: application/json
 | --- | --- |
 | `USER` | Default role for every new registration |
 | `AUTHOR` | Defined in the schema; currently has the same route access as `USER` |
-| `ADMIN` | Can edit/delete any post and moderate comments |
+| `ADMIN` | Can edit, archive, feature and delete any post, and moderate comments |
 
 New users are always created as `ACTIVE` + `USER`. To create an admin, change the `role` value
 directly in the database (for example with `npx prisma studio --config prisma7.config.ts`).
@@ -330,8 +335,6 @@ Paginated responses also include `meta`:
 | Subscription | GET | `/api/subscription/status` | Logged in |
 | Subscription | POST | `/api/subscription/webhook` | Stripe only |
 | Premium | GET | `/api/premium` | Logged in + active subscription |
-
-
 
 ---
 
@@ -467,7 +470,8 @@ All posts written by the logged-in user, with comments and comment count.
 
 #### `PATCH /api/posts/:postId`
 
-Updatable fields: `title`, `content`, `thumbnail`, `isFeatured`, `status`, `tags`.
+Updatable fields: `title`, `content`, `thumbnail`, `isFeatured`, `isPremium`, `status`, `tags`.
+Send only the fields you want to change.
 
 - Admins can update any post.
 - Other users can update only their own posts.
@@ -506,6 +510,11 @@ The post must exist. New comments default to `APPROVED`.
 #### `GET /api/comments/author/:authorId`
 
 All comments written by an author (newest first), each including the related post's `id` and `title`.
+
+#### `GET /api/comments/:postId`
+
+All comments on a post, **including rejected ones**. The admin moderation page uses this route.
+To show comments to readers, use `GET /api/posts/:postId`, which returns approved comments only.
 
 #### `PATCH /api/comments/:commentId`
 
@@ -606,6 +615,7 @@ Key rules:
 3. The webhook handles:
    - `checkout.session.completed` → creates/updates the user's `Subscription` as `ACTIVE`.
    - `customer.subscription.updated` → syncs status (`ACTIVE`, `CANCELED`, `EXPIRED`) and `currentPeriodEnd`.
+   - `customer.subscription.deleted` → updates the status when a subscription ends.
 4. `GET /api/premium` uses the `subscriptionGuard` middleware, which allows only users with an `ACTIVE` subscription.
 
 ### Testing webhooks locally
@@ -616,6 +626,25 @@ npm run stripe:webhook
 ```
 
 Copy the `whsec_...` secret printed by the Stripe CLI into `STRIPE_WEBHOOK_SECRET`, then restart the server.
+
+---
+
+## 🚢 Deployment (Vercel)
+
+`vercel.json` runs `dist/server.js`, and `dist/` is not in Git. Build first, or the old code goes live again:
+
+```bash
+npm run build
+vercel --prod
+```
+
+After the frontend is deployed, set its address on the server and deploy once more:
+
+```bash
+vercel env add APP_URL production
+```
+
+Without it, CORS allows the wrong site and Stripe sends people back to the wrong address after payment.
 
 ---
 
@@ -639,28 +668,30 @@ Error response shape:
   "success": false,
   "statusCode": 400,
   "name": "PrismaClientKnownRequestError",
-  "message": "Duplicate Key Error"
+  "message": "Duplicate Key Error",
+  "error": "stack trace"
 }
 ```
 
 ---
 
-## ⚠️ Known Limitations & Roadmap
+## 🚧 Known Limitations & Roadmap
 
 This project is a learning/portfolio backend. These are known gaps and good first improvements:
 
--  No request validation library (e.g. Zod) yet.
+- No request validation library (e.g. Zod) yet.
 - No automated tests.
 - No rate limiting.
 - Logging is done with `console`.
 - `GET /api/posts/stats` should be restricted to `ADMIN`.
-- `GET /api/comments/:postId` currently filters by comment `id` instead of `postId`.
+- Error responses include the stack trace; return it only in development.
+- There are no routes yet to list users, block them, change roles or see all subscribers.
 - The global error handler always sends HTTP status `500`; use the computed `statusCode` for the real HTTP status.
 - Authorization errors are thrown as plain `Error`s; use a custom `AppError` with proper status codes (401 / 403).
 - Cookies use `secure: false`; enable `secure: true` in production (required for `SameSite=None` on the Vercel deployment).
 - Add `postinstall` / `prisma generate` to the scripts, and rename `prisma7.config.ts` to `prisma.config.ts` so `--config` is no longer needed.
 - Some controllers use `sendResponse` while others return custom JSON; unify them.
-- Add the `AUTHOR` role to real workflows (e.g. only authors/admins can publish).
+- Give the `AUTHOR` role its own permissions (e.g. only authors/admins can publish).
 
 ---
 
@@ -668,10 +699,12 @@ This project is a learning/portfolio backend. These are known gaps and good firs
 
 | Resource | Location |
 | --- | --- |
-| Backend requirements (source of truth) | [`docs/Prisma_Press_Backend_Requirement_Analysis.pdf`](docs/Prisma_Press_Backend_Requirement_Analysis.pdf) |
+| Backend requirements (source of truth) | [`Prisma Press Backend Requirement Analysis.pdf`](docs/Prisma%20Press%20Backend%20Requirement%20Analysis.pdf) |
 | Postman collection | [`docs/postman/prisma-press.postman_collection.json`](docs/postman/prisma-press.postman_collection.json) |
 | Live API | [prisma-press-project.vercel.app](https://prisma-press-project.vercel.app) |
+| Frontend | [threadline-client](https://github.com/Hasnat-Sayed/threadline-client) |
 
+> The project was first called *Prisma Press*, so the requirement document still has that name.
 
 ---
 
